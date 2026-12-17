@@ -1,5 +1,6 @@
 // ====== DOM Elements ======
 const $ = id => document.getElementById(id);
+const API_BASE = document.body.dataset.apiBase || '/api';
 
 const els = {
     statusBadge: $('status-badge'),
@@ -124,7 +125,7 @@ function onPlayerStateChange(event) {
     // YT.PlayerState.ENDED === 0
     if (event.data === 0 && playbackStarted) {
         // Song ended, auto-skip to next
-        apiCall('/api/next');
+        apiCall(`${API_BASE}/next`);
     }
 }
 
@@ -137,7 +138,7 @@ els.startOverlay.addEventListener('click', async () => {
     // Resume the current track; advance only when nothing is playing yet.
     await fetchQueue();
     if (!latestQueue?.playing && latestQueue?.queue?.length) {
-        await apiCall('/api/next');
+        await apiCall(`${API_BASE}/next`);
     }
     syncPlayback();
 });
@@ -154,7 +155,7 @@ async function apiCall(endpoint) {
 
 async function fetchQueue() {
     try {
-        const res = await fetch('/api/queue');
+        const res = await fetch(`${API_BASE}/queue`);
         if (!res.ok) throw new Error();
         const data = await res.json();
         latestQueue = data;
@@ -257,11 +258,11 @@ function updateUI(data) {
 }
 
 // ====== Event Listeners ======
-els.btnNext.addEventListener('click', () => apiCall('/api/next'));
+els.btnNext.addEventListener('click', () => apiCall(`${API_BASE}/next`));
 els.btnClear.addEventListener('click', () => {
-    apiCall('/api/clear');
+    apiCall(`${API_BASE}/clear`);
 });
-els.toggleBtn.addEventListener('click', () => apiCall('/api/toggle_accepting'));
+els.toggleBtn.addEventListener('click', () => apiCall(`${API_BASE}/toggle_accepting`));
 
 // ====== Polling ======
 setInterval(fetchQueue, 3000);

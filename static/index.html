@@ -3,11 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Taxi Music Sonata — Панель Водія</title>
+    <title>{{ site_title }}</title>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="/static/style.css">
 </head>
-<body>
+<body data-api-base="{{ api_base }}">
     <div class="bg-orbs">
         <div class="orb orb-1"></div>
         <div class="orb orb-2"></div>
@@ -23,8 +23,8 @@
                         <span>🎵</span>
                     </div>
                     <div class="logo-text">
-                        <h1>SONATA</h1>
-                        <span class="logo-sub">TAXI MUSIC</span>
+                        <h1>{{ brand_name }}</h1>
+                        <span class="logo-sub">{{ brand_subtitle }}</span>
                     </div>
                 </div>
                 <div class="status-badge" id="status-badge">
