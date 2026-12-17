@@ -3,6 +3,7 @@ from contextlib import asynccontextmanager
 import logging
 import os
 
+from aiogram.exceptions import TelegramUnauthorizedError
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -19,6 +20,8 @@ KEEP_ALIVE_INTERVAL = 10 * 60  # 10 minutes
 
 profiles = load_bot_profiles()
 runtimes = []
+bot_statuses = {}
+
 for profile in profiles:
     db_engine, session_maker = create_db(profile.db_url)
     if profile.bot and profile.dp:
@@ -29,7 +32,59 @@ for profile in profiles:
                 brand_name=profile.brand_name,
             )
         )
+    bot_statuses[profile.key] = {
+        "configured": bool(profile.token),
+        "state": "error" if profile.init_error else ("starting" if profile.bot else "not_configured"),
+        "username": None,
+        "panel": profile.panel_path,
+        "brand": profile.brand_name,
+        "owner_configured": profile.owner_chat_id() is not None,
+        "error": profile.init_error,
+    }
     runtimes.append((profile, db_engine, session_maker))
+
+
+def _sanitize_error(profile: BotProfile, exc: Exception) -> str:
+    msg = f"{type(exc).__name__}: {exc}"
+    if profile.token:
+        msg = msg.replace(profile.token, "***")
+    return msg
+
+
+async def run_bot_polling(profile: BotProfile):
+    """Run aiogram polling for one bot profile with webhook cleanup and retry."""
+    status = bot_statuses[profile.key]
+    while True:
+        try:
+            me = await profile.bot.get_me()
+            status["username"] = me.username
+            await profile.bot.delete_webhook(drop_pending_updates=False)
+            status["state"] = "polling"
+            status["error"] = None
+            print(
+                f"[bot:{profile.key}] polling started as @{me.username} "
+                f"(panel={profile.panel_path}, brand={profile.brand_name})"
+            )
+            await profile.dp.start_polling(
+                profile.bot,
+                handle_signals=False,
+                close_bot_session=False,
+            )
+            status["state"] = "stopped"
+            return
+        except asyncio.CancelledError:
+            status["state"] = "stopped"
+            raise
+        except TelegramUnauthorizedError as exc:
+            status["state"] = "error"
+            status["error"] = _sanitize_error(profile, exc)
+            print(f"[bot:{profile.key}] unauthorized token: {status['error']}")
+            return
+        except Exception as exc:
+            status["state"] = "error"
+            status["error"] = _sanitize_error(profile, exc)
+            print(f"[bot:{profile.key}] polling failed: {status['error']}")
+            await asyncio.sleep(15)
 
 
 async def self_ping_task():
@@ -53,14 +108,10 @@ async def lifespan(app: FastAPI):
     for profile, db_engine, _ in runtimes:
         await init_db(db_engine)
         if profile.bot and profile.dp:
-            task = asyncio.create_task(
-                profile.dp.start_polling(profile.bot, handle_signals=False)
-            )
+            task = asyncio.create_task(run_bot_polling(profile))
             bot_tasks.append((profile, task))
-            print(
-                f"[bot:{profile.key}] polling started "
-                f"(panel={profile.panel_path}, brand={profile.brand_name})"
-            )
+        elif profile.init_error:
+            print(f"[bot:{profile.key}] init error: {profile.init_error}")
         else:
             print(
                 f"[bot:{profile.key}] token not configured; "
@@ -117,7 +168,7 @@ for profile, _, session_maker in runtimes:
 @app.get("/health")
 async def health_check():
     """Health check endpoint — used by keep-alive pings and external monitors."""
-    return JSONResponse({"status": "ok"})
+    return JSONResponse({"status": "ok", "bots": bot_statuses})
 
 
 if __name__ == "__main__":

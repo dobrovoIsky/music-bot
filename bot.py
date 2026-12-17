@@ -20,7 +20,7 @@ def _normalize_route(route: str, default: str) -> str:
 
 
 def _clean_token(value: Optional[str]) -> Optional[str]:
-    token = (value or "").strip()
+    token = (value or "").strip().strip("\"'")
     if not token or token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
         return None
     return token
@@ -49,6 +49,7 @@ class BotProfile:
     db_url: str
     bot: Optional[Bot] = None
     dp: Optional[Dispatcher] = None
+    init_error: Optional[str] = None
 
     @property
     def api_prefix(self) -> str:
@@ -91,7 +92,13 @@ def load_bot_profiles() -> list[BotProfile]:
 
     for profile in profiles:
         if profile.token:
-            profile.bot = Bot(token=profile.token)
-            profile.dp = Dispatcher()
+            try:
+                profile.bot = Bot(token=profile.token)
+                profile.dp = Dispatcher()
+            except Exception as exc:
+                profile.init_error = f"{type(exc).__name__}: {exc}".replace(
+                    profile.token, "***"
+                )
+                logger.error("Failed to initialize bot %s: %s", profile.key, profile.init_error)
 
     return profiles
